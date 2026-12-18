@@ -161,7 +161,7 @@ const PLANOS_PADRAO = ["Plano Fixo (3x na semana e 1 modalidade)", "Plano Comple
 const MODS_PADRAO = ["Zumba", "Funcional", "Localizada", "Pilates Solo", "Funcional Kids"];
 let PLANOS = [...PLANOS_PADRAO];
 let MODS = [...MODS_PADRAO];
-const DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+const DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const TIPOS_PGTO = ["Mensalidade", "Taxa", "Avaliação"];
 
 const hoje = new Date();
@@ -244,7 +244,30 @@ function delLembrete(i){ logar('Início', `Lembrete concluído: ${lembretes[i]}`
 // ===== Financeiro =====
 function setMesFin(v){ mesFin = v || MES_ATUAL; render(); }
 function addMov(e){ e.preventDefault(); const o = Object.fromEntries(new FormData(e.target)); o.valor = Number(o.valor); o.criadoEm = Date.now(); movs.push(o); logar('Financeiro', `Lançamento (${o.tipo}): ${o.desc} - ${brl(o.valor)}`); render(); }
-function delMov(i){ logar('Financeiro', `Lançamento excluído: ${movs[i].desc}`); movs.splice(i,1); render(); }
+function delMov(i){
+  const m = movs[i];
+  const vinculo = alunas.find(a => (a.pagamentos||[]).some(p => m.desc === `${p.tipo} - ${a.nome}` && p.data === m.data && Number(p.valor) === Number(m.valor)));
+  if(vinculo){
+    const k = vinculo.pagamentos.findIndex(p => p.data === m.data && Number(p.valor) === Number(m.valor) && m.desc === `${p.tipo} - ${vinculo.nome}`);
+    if(k >= 0) vinculo.pagamentos.splice(k, 1);
+  }
+  logar('Financeiro', `Lançamento excluído: ${m.desc}`);
+  movs.splice(i, 1);
+  render();
+}
+function excluirPagamento(i){
+  const p = formaRows()[i];
+  if(!p) return;
+  const a = alunas.find(x => x.nome === p.nome);
+  if(a){
+    const k = (a.pagamentos||[]).findIndex(x => x.data === p.data && x.tipo === p.tipo && Number(x.valor) === Number(p.valor));
+    if(k >= 0) a.pagamentos.splice(k, 1);
+  }
+  const j = movs.findIndex(m => m.tipo === 'entrada' && m.desc === `${p.tipo} - ${p.nome}` && m.data === p.data && Number(m.valor) === Number(p.valor));
+  if(j >= 0) movs.splice(j, 1);
+  logar('Financeiro', `Pagamento excluído: ${p.nome} - ${brl(p.valor)}`);
+  render();
+}
 function addConta(e){ e.preventDefault(); const o = Object.fromEntries(new FormData(e.target)); o.valor = Number(o.valor); o.pago = false; o.criadoEm = Date.now(); contas.push(o); logar('Financeiro', `Conta cadastrada: ${o.desc} - ${brl(o.valor)}`); render(); }
 function togglePago(i){ contas[i].pago = !contas[i].pago; logar('Financeiro', `${contas[i].desc} marcada como ${contas[i].pago ? 'paga' : 'não paga'}`); render(); }
 
@@ -890,8 +913,8 @@ function blocoFormas(){
       ${finAbertos.pag ? `
       <div style="margin-top:16px;">
         <table>
-          <tr><th>Data</th><th>Aluna</th><th>Tipo</th><th>Forma</th><th>Conta</th><th>Valor</th></tr>
-          ${pagos.map(p=>`<tr><td>${fd(p.data)}</td><td>${esc(p.nome)}</td><td>${esc(p.tipo)}</td><td>${esc(p.forma||'-')}</td><td>${esc(p.conta||'-')}</td><td>${brl(p.valor)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nenhum pagamento neste mês.</td></tr>'}
+          <tr><th>Data</th><th>Aluna</th><th>Tipo</th><th>Forma</th><th>Conta</th><th>Valor</th><th></th></tr>
+          ${pagos.map((p,i)=>`<tr><td>${fd(p.data)}</td><td>${esc(p.nome)}</td><td>${esc(p.tipo)}</td><td>${esc(p.forma||'-')}</td><td>${esc(p.conta||'-')}</td><td>${brl(p.valor)}</td><td><button class="btn btn-sm btn-dark" onclick="excluirPagamento(${i})">Excluir</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nenhum pagamento neste mês.</td></tr>'}
         </table>
       </div>` : ''}
     </div>
@@ -938,6 +961,34 @@ function blocoResumoAnual(){
           <tr><td><b>Total</b></td><td><b>${brl(soma(anual,a=>a.re))}</b></td><td><b>${brl(soma(anual,a=>a.rs))}</b></td><td><b>${brl(soma(anual,a=>a.re-a.rs))}</b></td></tr>
         </table>
       </div>` : ''}
+    </div>`;
+}
+
+function quadroAlunas(){
+  if(!quadro.length) return '<p class="muted">Nenhum horário cadastrado. Cadastre em Registros de Aula.</p>';
+  const horarios = [...new Set(quadro.map(s => s.hora))].sort();
+  return `
+    <div style="overflow-x:auto;">
+      <table style="min-width:760px;">
+        <tr>
+          <th>Horário</th>
+          ${DIAS.map(d => `<th>${esc(d)}</th>`).join('')}
+        </tr>
+        ${horarios.map(hora => `
+          <tr>
+            <td><strong>${esc(hora)}</strong></td>
+            ${DIAS.map(dia => {
+              const slots = quadro.filter(s => s.hora === hora && s.dia === dia);
+              return `<td>${slots.map(s => {
+                const lista = alunasDoHorario(s.id);
+                return `<div style="margin-bottom:12px;">
+                  <div style="color:#ff2d95; font-size:12px; font-weight:700; margin-bottom:4px;">${esc(s.modalidade)} (${lista.length})</div>
+                  ${lista.map(a => `<div style="font-size:13px; color:#e4e4e7;">${esc(a.nome)}</div>`).join('') || '<div class="muted" style="font-size:13px;">Sem alunas</div>'}
+                </div>`;
+              }).join('') || '<span class="muted">—</span>'}</td>`;
+            }).join('')}
+          </tr>`).join('')}
+      </table>
     </div>`;
 }
 
@@ -1227,7 +1278,7 @@ const pages = {
     const canceladas = alunas.filter(a=>a.status==='cancelada');
     return `
       <h1 style="font-size:26px; margin:0 0 20px;">Alunas Ativas</h1>
-      <div class="card"><h2>Ativas (${ativasList.length})</h2>${tabelaAlunas(ativasList)}</div>
+      <div class="card"><h2>Ativas (${ativasList.length})</h2>${quadroAlunas()}</div>
       <div class="card"><h2>Canceladas (${canceladas.length})</h2>${tabelaAlunas(canceladas)}</div>
     `;
   },
