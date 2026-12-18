@@ -269,6 +269,7 @@ function excluirPagamento(i){
   render();
 }
 function addConta(e){ e.preventDefault(); const o = Object.fromEntries(new FormData(e.target)); o.valor = Number(o.valor); o.pago = false; o.criadoEm = Date.now(); contas.push(o); logar('Financeiro', `Conta cadastrada: ${o.desc} - ${brl(o.valor)}`); render(); }
+function delConta(i){ logar('Financeiro', `Conta excluída: ${contas[i].desc}`); contas.splice(i,1); render(); }
 function togglePago(i){ contas[i].pago = !contas[i].pago; logar('Financeiro', `${contas[i].desc} marcada como ${contas[i].pago ? 'paga' : 'não paga'}`); render(); }
 
 function abrirEdicao(tipo, i){ edicao = { tipo, i }; render(); }
@@ -771,7 +772,7 @@ function fin2(){
       <h2>Contas a pagar (${esc(mesFin)})</h2>
       <table>
         <tr><th>Vencimento</th><th>Parcela</th><th>Valor</th><th>Descrição</th><th>Status</th></tr>
-        ${contasMes.map(c=>`<tr><td>${fd(c.venc)}</td><td>${esc(c.parcela)}</td><td>${brl(c.valor)}</td><td>${esc(c.desc)}</td><td><button class="btn btn-sm" style="${c.pago?'background:#14532d;color:#86efac;':''}" onclick="togglePago(${c.i})">${c.pago?'Pago':'Marcar pago'}</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nenhuma conta neste mês.</td></tr>'}
+        ${contasMes.map(c=>`<tr><td>${fd(c.venc)}</td><td>${esc(c.parcela)}</td><td>${brl(c.valor)}</td><td>${esc(c.desc)}</td><td><button class="btn btn-sm" style="${c.pago?'background:#14532d;color:#86efac;':''}" onclick="togglePago(${c.i})">${c.pago?'Pago':'Marcar pago'}</button> <button class="btn btn-sm btn-dark" onclick="delConta(${c.i})">Excluir</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nenhuma conta neste mês.</td></tr>'}
       </table>
       <form onsubmit="addConta(event)" class="grid" style="margin-top:16px;">
         <div><label>Vencimento</label><input type="date" name="venc" required></div>
