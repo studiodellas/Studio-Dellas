@@ -113,6 +113,7 @@ async function carregar(){
       bens = d.bens || [];
       if(d.MODS) MODS = d.MODS;
       if(d.PLANOS) PLANOS = d.PLANOS;
+      if(d.contasLista) contasLista = d.contasLista;
     }
     carregado = true;
     document.getElementById('btnSair').style.display = 'inline-block';
@@ -131,7 +132,7 @@ function salvar(){
 }
 async function enviarSalvar(){
   const st = document.getElementById('status');
-  const dados = { alunas, movs, contas, quadro, aulaRegistros, projetos, lembretes, registros, categorias, recorrentes, cartoes, compras, bens, MODS, PLANOS };
+  const dados = { alunas, movs, contas, quadro, aulaRegistros, projetos, lembretes, registros, categorias, recorrentes, cartoes, compras, bens, MODS, PLANOS, contasLista };
   try {
     st.textContent = 'Salvando...';
     const r = await fetch(SB_URL + '/rest/v1/configuracoes', {
@@ -194,6 +195,7 @@ let cartoes = [];
 let compras = [];
 let bens = [];
 let resumoAno = false;
+let contasLista = ['Conta Studio', 'Conta pessoal'];
 
 // ===== Utilidades =====
 const brl = v => Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -228,6 +230,7 @@ function render(){
   }
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page===page));
   main.innerHTML = pages[page]();
+  syncContas();
   salvar();
 }
 
@@ -474,6 +477,16 @@ function cardConfig(){
             <button class="btn btn-sm" type="submit">Adicionar</button>
           </form>
         </div>
+        <div class="slot">
+          <div style="color:#ff2d95; font-weight:800; margin-bottom:8px;">Contas</div>
+          <ul style="padding-left:18px; margin:0 0 12px;">
+            ${contasLista.map((c,i)=>`<li style="margin-bottom:6px;">${esc(c)} <button class="btn btn-sm btn-dark" onclick="delContaBanco(${i})">Excluir</button></li>`).join('')}
+          </ul>
+          <form onsubmit="addContaBanco(event)" style="display:flex; gap:8px;">
+            <input name="nome" placeholder="Nova conta" required>
+            <button class="btn btn-sm" type="submit">Adicionar</button>
+          </form>
+        </div>
       </div>
     </div>`;
 }
@@ -625,7 +638,7 @@ function cardAvisos(){
 }
 
 // ===== Páginas =====
-let finAbertos = { rec:false, cat:false };
+let finAbertos = { rec:false, cat:false, pag:false, resumoPag:false, anual:false };
 function toggleFin(k){ finAbertos[k] = !finAbertos[k]; render(); }
 
 function previstoMes(ym){
@@ -661,7 +674,7 @@ function fin2(){
       <h1 style="font-size:26px; margin:0;">Financeiro</h1>
       <div style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
         <div style="width:200px;"><label>Mês de referência</label><input type="month" value="${mesFin}" onchange="setMesFin(this.value)"></div>
-        <button class="btn ${resumoAno?'':'btn-dark'}" onclick="toggleResumo()">${resumoAno?'Ocultar resumo anual':'Resumo anual'}</button>
+        
       </div>
     </div>
 
@@ -725,23 +738,7 @@ function fin2(){
       <p class="muted" style="margin:10px 0 0;">Previsto = provisões recorrentes + contas do mês + faturas dos cartões.</p>
     </div>
 
-    ${resumoAno ? `
-    <div class="card">
-      <h2>Previsto por mês (${anoSel})</h2>
-      <table>
-        <tr><th>Mês</th><th>Entradas previstas</th><th>Saídas previstas</th><th>Saldo previsto</th></tr>
-        ${anual.map(a=>`<tr><td>${a.rotulo}</td><td>${brl(a.pe)}</td><td>${brl(a.ps)}</td><td>${brl(a.pe-a.ps)}</td></tr>`).join('')}
-        <tr><td><b>Total</b></td><td><b>${brl(soma(anual,a=>a.pe))}</b></td><td><b>${brl(soma(anual,a=>a.ps))}</b></td><td><b>${brl(soma(anual,a=>a.pe-a.ps))}</b></td></tr>
-      </table>
-    </div>
-    <div class="card">
-      <h2>Realizado por mês (${anoSel})</h2>
-      <table>
-        <tr><th>Mês</th><th>Entradas realizadas</th><th>Saídas realizadas</th><th>Saldo realizado</th></tr>
-        ${anual.map(a=>`<tr><td>${a.rotulo}</td><td class="val-pos">${brl(a.re)}</td><td class="val-neg">${brl(a.rs)}</td><td>${brl(a.re-a.rs)}</td></tr>`).join('')}
-        <tr><td><b>Total</b></td><td><b>${brl(soma(anual,a=>a.re))}</b></td><td><b>${brl(soma(anual,a=>a.rs))}</b></td><td><b>${brl(soma(anual,a=>a.re-a.rs))}</b></td></tr>
-      </table>
-    </div>` : ''}
+
 
     <div class="card">
       <h2>Cartões de crédito</h2>
@@ -794,6 +791,93 @@ function fin2(){
   `;
 }
 
+// ===== Contas configuráveis =====
+function syncContas(){
+  document.querySelectorAll('select[name="conta"]').forEach(s => {
+    const v = s.value;
+    s.innerHTML = contasLista.map(c => `<option ${c===v?'selected':''}>${esc(c)}</option>`).join('');
+  });
+}
+function addContaBanco(e){
+  e.preventDefault();
+  const v = e.target.nome.value.trim();
+  if(v && !contasLista.includes(v)){ contasLista.push(v); logar('Cadastro', `Conta criada: ${v}`); }
+  render();
+}
+function delContaBanco(i){ logar('Cadastro', `Conta removida: ${contasLista[i]}`); contasLista.splice(i,1); render(); }
+
+// ===== Forma de pagamento e resumo anual (abre e fecha, no fim da página) =====
+function formaRows(){
+  const pagos = [];
+  alunas.forEach(a => (a.pagamentos || []).forEach(p => {
+    if(p.data && p.data.slice(0,7) === mesFin) pagos.push({ ...p, nome: a.nome });
+  }));
+  return pagos.sort((x,y) => x.data.localeCompare(y.data));
+}
+
+function blocoFormas(){
+  const pagos = formaRows();
+  const total = soma(pagos, p => Number(p.valor));
+  const porForma = {};
+  pagos.forEach(p => { const k = p.forma || 'Sem forma'; porForma[k] = (porForma[k] || 0) + Number(p.valor); });
+  const formas = Object.keys(porForma).sort((a,b) => porForma[b] - porForma[a]);
+  return `
+    <div class="card">
+      <button class="btn btn-dark" style="width:100%; text-align:left;" onclick="toggleFin('pag')">${finAbertos.pag?'▼':'▶'} Forma de pagamento (${esc(mesFin)})</button>
+      ${finAbertos.pag ? `
+      <div style="margin-top:16px;">
+        <table>
+          <tr><th>Data</th><th>Aluna</th><th>Tipo</th><th>Forma</th><th>Conta</th><th>Valor</th></tr>
+          ${pagos.map(p=>`<tr><td>${fd(p.data)}</td><td>${esc(p.nome)}</td><td>${esc(p.tipo)}</td><td>${esc(p.forma||'-')}</td><td>${esc(p.conta||'-')}</td><td>${brl(p.valor)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nenhum pagamento neste mês.</td></tr>'}
+        </table>
+      </div>` : ''}
+    </div>
+
+    <div class="card">
+      <button class="btn btn-dark" style="width:100%; text-align:left;" onclick="toggleFin('resumoPag')">${finAbertos.resumoPag?'▼':'▶'} Resumo por forma de pagamento (${esc(mesFin)})</button>
+      ${finAbertos.resumoPag ? `
+      <div style="margin-top:16px;">
+        <table>
+          <tr><th>Forma de pagamento</th><th>Pagamentos</th><th>Total</th></tr>
+          ${formas.map(f=>`<tr><td>${esc(f)}</td><td>${pagos.filter(p=>(p.forma||'Sem forma')===f).length}</td><td>${brl(porForma[f])}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nenhum pagamento neste mês.</td></tr>'}
+          <tr><td><b>Total geral</b></td><td><b>${pagos.length}</b></td><td><b>${brl(total)}</b></td></tr>
+        </table>
+      </div>` : ''}
+    </div>`;
+}
+
+function blocoResumoAnual(){
+  const anoSel = mesFin.slice(0,4);
+  const anual = Array.from({length:12},(_,k)=>{
+    const ym = `${anoSel}-${String(k+1).padStart(2,'0')}`;
+    const doMes = movs.filter(m=>m.data && m.data.slice(0,7)===ym);
+    const p = previstoMes(ym);
+    return {
+      rotulo: `${String(k+1).padStart(2,'0')}/${anoSel}`,
+      pe: p.ent, ps: p.sai,
+      re: soma(doMes.filter(m=>m.tipo==='entrada'), m=>m.valor),
+      rs: soma(doMes.filter(m=>m.tipo==='saida'), m=>m.valor)
+    };
+  });
+  return `
+    <div class="card">
+      <button class="btn btn-dark" style="width:100%; text-align:left;" onclick="toggleFin('anual')">${finAbertos.anual?'▼':'▶'} Resumo anual (${esc(anoSel)})</button>
+      ${finAbertos.anual ? `
+      <div style="margin-top:16px;">
+        <table>
+          <tr><th>Mês</th><th>Entradas previstas</th><th>Saídas previstas</th><th>Saldo previsto</th></tr>
+          ${anual.map(a=>`<tr><td>${a.rotulo}</td><td>${brl(a.pe)}</td><td>${brl(a.ps)}</td><td>${brl(a.pe-a.ps)}</td></tr>`).join('')}
+          <tr><td><b>Total</b></td><td><b>${brl(soma(anual,a=>a.pe))}</b></td><td><b>${brl(soma(anual,a=>a.ps))}</b></td><td><b>${brl(soma(anual,a=>a.pe-a.ps))}</b></td></tr>
+        </table>
+        <table style="margin-top:20px;">
+          <tr><th>Mês</th><th>Entradas realizadas</th><th>Saídas realizadas</th><th>Saldo realizado</th></tr>
+          ${anual.map(a=>`<tr><td>${a.rotulo}</td><td class="val-pos">${brl(a.re)}</td><td class="val-neg">${brl(a.rs)}</td><td>${brl(a.re-a.rs)}</td></tr>`).join('')}
+          <tr><td><b>Total</b></td><td><b>${brl(soma(anual,a=>a.re))}</b></td><td><b>${brl(soma(anual,a=>a.rs))}</b></td><td><b>${brl(soma(anual,a=>a.re-a.rs))}</b></td></tr>
+        </table>
+      </div>` : ''}
+    </div>`;
+}
+
 const pages = {
   home(){
     const ativas = alunas.filter(a=>a.status==='ativa').length;
@@ -831,7 +915,7 @@ const pages = {
     `;
   },
 
-  financeiro(){ return fin2(); },
+  financeiro(){ return fin2() + blocoFormas() + blocoResumoAnual(); },
 
   finLegado(){
     const inMes = d => !!d && d.slice(0,7)===mesFin;
@@ -853,7 +937,7 @@ const pages = {
         <h1 style="font-size:26px; margin:0;">Financeiro</h1>
         <div style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
           <div style="width:200px;"><label>Mês de referência</label><input type="month" value="${mesFin}" onchange="setMesFin(this.value)"></div>
-          <button class="btn ${resumoAno?'':'btn-dark'}" onclick="toggleResumo()">${resumoAno?'Ocultar resumo anual':'Resumo anual'}</button>
+          
         </div>
       </div>
 
