@@ -161,7 +161,7 @@ const PLANOS_PADRAO = ["Plano Fixo (3x na semana e 1 modalidade)", "Plano Comple
 const MODS_PADRAO = ["Zumba", "Funcional", "Localizada", "Pilates Solo", "Funcional Kids"];
 let PLANOS = [...PLANOS_PADRAO];
 let MODS = [...MODS_PADRAO];
-const DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 const TIPOS_PGTO = ["Mensalidade", "Taxa", "Avaliação"];
 
 const hoje = new Date();
@@ -559,6 +559,35 @@ function delSlot(id){
   quadro = quadro.filter(x=>x.id!==id);
   render();
 }
+function tabelaQuadro(){
+  if(!quadro.length) return '<p class="muted">Nenhum horário cadastrado.</p>';
+  const horarios = [...new Set(quadro.map(s => s.hora))].sort();
+  return `
+    <div style="overflow-x:auto;">
+      <table style="min-width:760px;">
+        <tr>
+          <th>Horário</th>
+          ${DIAS.map(d => `<th>${esc(d)}</th>`).join('')}
+        </tr>
+        ${horarios.map(hora => `
+          <tr>
+            <td><strong>${esc(hora)}</strong></td>
+            ${DIAS.map(dia => {
+              const slots = quadro.filter(s => s.hora === hora && s.dia === dia);
+              return `<td>${slots.map(s => `
+                <div style="display:flex;align-items:center;gap:5px;margin-bottom:6px;">
+                  <select aria-label="Modalidade ${esc(dia)} ${esc(hora)}" onchange="mudaModalidade(${s.id}, this.value)">
+                    ${opts(MODS, s.modalidade)}
+                  </select>
+                  <button type="button" title="Excluir horário" aria-label="Excluir horário" onclick="delSlot(${s.id})"
+                    style="background:transparent;color:#fca5a5;border:0;font-size:14px;line-height:1;cursor:pointer;padding:2px 4px;">×</button>
+                </div>`).join('') || '<span class="muted">—</span>'}
+              </td>`;
+            }).join('')}
+          </tr>`).join('')}
+      </table>
+    </div>`;
+}
 function setCham(k, v){ cham[k] = k==='slot' ? Number(v) : v; render(); }
 function salvarChamada(e){
   e.preventDefault();
@@ -693,6 +722,16 @@ function fin2(){
 
     <div class="card">
       <h2>Lançamentos realizados</h2>
+      <form onsubmit="addMov(event)" class="grid" style="margin-bottom:16px;">
+        <div><label>Tipo</label><select name="tipo"><option value="entrada">Entrada</option><option value="saida">Saída</option></select></div>
+        <div><label>Data</label><input type="date" name="data" value="${HOJE_ISO}" required></div>
+        <div><label>Descrição</label><input name="desc" required></div>
+        <div><label>Categoria</label><select name="cat">${catOptsGrupo()}</select></div>
+        <div><label>Valor (R$)</label><input type="number" step="0.01" name="valor" required></div>
+        <div><label>Forma de pagamento</label><select name="forma">${opts(formasPgto)}</select></div>
+        <div><label>Responsável</label><select name="resp"><option>Nikelly</option><option>Ane</option></select></div>
+        <div style="align-self:end;"><button class="btn" type="submit">Lançar</button></div>
+      </form>
       <table>
         <tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Categoria</th><th>Forma de pagamento</th><th>Responsável</th><th>Valor</th><th></th></tr>
         ${movsMes.map(({m,i})=>`<tr>
@@ -703,16 +742,6 @@ function fin2(){
           <td><button class="btn btn-sm btn-dark" onclick="delMov(${i})">Excluir</button></td>
         </tr>`).join('') || '<tr><td colspan="8" class="muted">Nenhum lançamento neste mês.</td></tr>'}
       </table>
-      <form onsubmit="addMov(event)" class="grid" style="margin-top:16px;">
-        <div><label>Tipo</label><select name="tipo"><option value="entrada">Entrada</option><option value="saida">Saída</option></select></div>
-        <div><label>Data</label><input type="date" name="data" value="${HOJE_ISO}" required></div>
-        <div><label>Descrição</label><input name="desc" required></div>
-        <div><label>Categoria</label><select name="cat">${catOptsGrupo()}</select></div>
-        <div><label>Valor (R$)</label><input type="number" step="0.01" name="valor" required></div>
-        <div><label>Forma de pagamento</label><select name="forma">${opts(formasPgto)}</select></div>
-        <div><label>Responsável</label><select name="resp"><option>Nikelly</option><option>Ane</option></select></div>
-        <div style="align-self:end;"><button class="btn" type="submit">Lançar</button></div>
-      </form>
     </div>
 
     <div class="card">
@@ -1213,20 +1242,7 @@ const pages = {
 
       <div class="card">
         <h2>Quadro de horários</h2>
-        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
-          ${quadro.map(s => {
-            const lista = alunasDoHorario(s.id);
-            return `<div class="slot">
-              <div style="color:#ff2d95; font-weight:800;">${esc(s.dia)} ${esc(s.hora)}</div>
-              <label style="margin-top:8px;">Modalidade</label>
-              <select onchange="mudaModalidade(${s.id}, this.value)">${opts(MODS, s.modalidade)}</select>
-              <ul style="margin:10px 0; padding-left:18px;">
-                ${lista.map(a=>`<li>${esc(a.nome)}</li>`).join('') || '<li class="muted">Sem alunas cadastradas</li>'}
-              </ul>
-              <button class="btn btn-sm btn-dark" onclick="delSlot(${s.id})">Remover horário</button>
-            </div>`;
-          }).join('') || '<div class="muted">Nenhum horário cadastrado.</div>'}
-        </div>
+        ${tabelaQuadro()}
         <form onsubmit="addSlot(event)" class="grid" style="margin-top:18px;">
           <div><label>Dia</label><select name="dia">${opts(DIAS, 'Seg')}</select></div>
           <div><label>Hora</label><input type="time" name="hora" required></div>
