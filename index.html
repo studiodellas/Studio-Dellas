@@ -114,6 +114,7 @@ async function carregar(){
       if(d.MODS) MODS = d.MODS;
       if(d.PLANOS) PLANOS = d.PLANOS;
       if(d.contasLista) contasLista = d.contasLista;
+      if(d.formasPgto) formasPgto = d.formasPgto;
     }
     carregado = true;
     document.getElementById('btnSair').style.display = 'inline-block';
@@ -132,7 +133,7 @@ function salvar(){
 }
 async function enviarSalvar(){
   const st = document.getElementById('status');
-  const dados = { alunas, movs, contas, quadro, aulaRegistros, projetos, lembretes, registros, categorias, recorrentes, cartoes, compras, bens, MODS, PLANOS, contasLista };
+  const dados = { alunas, movs, contas, quadro, aulaRegistros, projetos, lembretes, registros, categorias, recorrentes, cartoes, compras, bens, MODS, PLANOS, contasLista, formasPgto };
   try {
     st.textContent = 'Salvando...';
     const r = await fetch(SB_URL + '/rest/v1/configuracoes', {
@@ -196,6 +197,7 @@ let compras = [];
 let bens = [];
 let resumoAno = false;
 let contasLista = ['Conta Studio', 'Conta pessoal'];
+let formasPgto = ['Pix', 'Dinheiro', 'Conta Nikelly', 'Conta Ane', 'Cartão de Crédito Nikelly'];
 
 // ===== Utilidades =====
 const brl = v => Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -231,6 +233,7 @@ function render(){
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.page===page));
   main.innerHTML = pages[page]();
   syncContas();
+  syncFormas();
   salvar();
 }
 
@@ -430,7 +433,7 @@ function detalheAluna(id){
         <div><label>Tipo</label><input value="${pgTipo}" disabled></div>
         <div><label>Data</label><input type="date" name="data" value="${HOJE_ISO}" required></div>
         <div><label>Valor (R$)</label><input type="number" step="0.01" name="valor" required></div>
-        <div><label>Forma de pagamento</label><select name="forma"><option>Pix</option><option>Dinheiro</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Boleto</option></select></div>
+        <div><label>Forma de pagamento</label><select name="forma">${opts(formasPgto)}</select></div>
         <div><label>Conta</label><select name="conta"><option>Conta Studio</option><option>Conta pessoal</option></select></div>
         <div><label>Responsável</label><select name="resp"><option>Nikelly</option><option>Ane</option></select></div>
         <div style="align-self:end; display:flex; gap:8px;"><button class="btn" type="submit">Registrar</button><button class="btn btn-sm btn-dark" type="button" onclick="pgTipo=null; render();">Cancelar</button></div>
@@ -691,11 +694,11 @@ function fin2(){
     <div class="card">
       <h2>Lançamentos realizados</h2>
       <table>
-        <tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th>Responsável</th><th>Valor</th><th></th></tr>
+        <tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Categoria</th><th>Forma de pagamento</th><th>Responsável</th><th>Valor</th><th></th></tr>
         ${movsMes.map(({m,i})=>`<tr>
           <td>${fd(m.data)}</td>
           <td><span class="badge ${m.tipo==='entrada'?'ok':'no'}">${m.tipo==='entrada'?'Entrada':'Saída'}</span></td>
-          <td>${esc(m.desc)}</td><td>${esc(m.cat)}</td><td>${esc(m.conta)}</td><td>${esc(m.resp||'-')}</td>
+          <td>${esc(m.desc)}</td><td>${esc(m.cat)}</td><td>${esc(m.forma||m.conta||'-')}</td><td>${esc(m.resp||'-')}</td>
           <td class="${m.tipo==='entrada'?'val-pos':'val-neg'}">${brl(m.valor)}</td>
           <td><button class="btn btn-sm btn-dark" onclick="delMov(${i})">Excluir</button></td>
         </tr>`).join('') || '<tr><td colspan="8" class="muted">Nenhum lançamento neste mês.</td></tr>'}
@@ -792,6 +795,12 @@ function fin2(){
 }
 
 // ===== Contas configuráveis =====
+function syncFormas(){
+  document.querySelectorAll('select[name="forma"]').forEach(s => {
+    const v = s.value;
+    s.innerHTML = formasPgto.map(f => `<option ${f===v?'selected':''}>${esc(f)}</option>`).join('');
+  });
+}
 function syncContas(){
   document.querySelectorAll('select[name="conta"]').forEach(s => {
     const v = s.value;
@@ -805,6 +814,31 @@ function addContaBanco(e){
   render();
 }
 function delContaBanco(i){ logar('Cadastro', `Conta removida: ${contasLista[i]}`); contasLista.splice(i,1); render(); }
+
+function addFormaPgto(e){
+  e.preventDefault();
+  const v = e.target.nome.value.trim();
+  if(v && !formasPgto.includes(v)){ formasPgto.push(v); logar('Financeiro', `Forma de pagamento criada: ${v}`); }
+  render();
+}
+function delFormaPgto(i){ logar('Financeiro', `Forma de pagamento removida: ${formasPgto[i]}`); formasPgto.splice(i,1); render(); }
+function cardFormasPgto(){
+  return `
+    <div class="card">
+      <button class="btn btn-dark" style="width:100%; text-align:left;" onclick="toggleFin('formas')">${finAbertos.formas?'▼':'▶'} Formas de pagamento (${formasPgto.length})</button>
+      ${finAbertos.formas ? `
+      <div style="margin-top:16px;">
+        <table>
+          <tr><th>Nome</th><th></th></tr>
+          ${formasPgto.map((f,i)=>`<tr><td>${esc(f)}</td><td><button class="btn btn-sm btn-dark" onclick="delFormaPgto(${i})">Excluir</button></td></tr>`).join('')}
+        </table>
+        <form onsubmit="addFormaPgto(event)" class="grid" style="margin-top:16px;">
+          <div><label>Nome</label><input name="nome" required></div>
+          <div style="align-self:end;"><button class="btn" type="submit">Adicionar forma</button></div>
+        </form>
+      </div>` : ''}
+    </div>`;
+}
 
 // ===== Forma de pagamento e resumo anual (abre e fecha, no fim da página) =====
 function formaRows(){
@@ -823,7 +857,7 @@ function blocoFormas(){
   const formas = Object.keys(porForma).sort((a,b) => porForma[b] - porForma[a]);
   return `
     <div class="card">
-      <button class="btn btn-dark" style="width:100%; text-align:left;" onclick="toggleFin('pag')">${finAbertos.pag?'▼':'▶'} Forma de pagamento (${esc(mesFin)})</button>
+      <button class="btn btn-dark" style="width:100%; text-align:left;" onclick="toggleFin('pag')">${finAbertos.pag?'▼':'▶'} Pagamentos recebidos (${esc(mesFin)})</button>
       ${finAbertos.pag ? `
       <div style="margin-top:16px;">
         <table>
@@ -915,7 +949,7 @@ const pages = {
     `;
   },
 
-  financeiro(){ return fin2() + blocoFormas() + blocoResumoAnual(); },
+  financeiro(){ return fin2() + cardFormasPgto() + blocoFormas() + blocoResumoAnual(); },
 
   finLegado(){
     const inMes = d => !!d && d.slice(0,7)===mesFin;
